@@ -19,6 +19,11 @@ import org.olap4j.OlapWrapper;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.JdbcPolicies;
+import org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.JdbcPolicy;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Properties;
@@ -63,6 +68,21 @@ public class DriverConnectionProvider implements OlapConnectionProvider {
   public OlapConnection createConnection( final String user, final String password ) throws SQLException {
     if ( url == null ) {
       throw new NullPointerException( "URL must not be null when connecting" ); //$NON-NLS-1$
+    }
+
+    // CWBA-298: Mondrian's inner JDBC connection, class options, server-file catalogs and unknown drivers are refused
+    final JdbcPolicy policy = JdbcPolicies.current();
+    if ( policy != null ) {
+      final Map<String, String> checked = new LinkedHashMap<String, String>();
+      for ( final String key : properties.stringPropertyNames() ) {
+        if ( !isFilteredKey( key ) ) {
+          checked.put( key, properties.getProperty( key ) );
+        }
+      }
+      final String refused = policy.olapReason( driver, url, checked, JdbcPolicies.trustEmbedded() );
+      if ( refused != null ) {
+        throw new SQLException( "The report's OLAP connection isn't allowed on this server: " + refused );
+      }
     }
 
     try {
