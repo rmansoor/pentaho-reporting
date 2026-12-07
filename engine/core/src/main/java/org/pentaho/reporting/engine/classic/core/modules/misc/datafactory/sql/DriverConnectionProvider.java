@@ -19,6 +19,7 @@ import java.sql.Driver;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -83,6 +84,24 @@ public class DriverConnectionProvider implements ConnectionProvider {
   public Connection createConnection( final String user, final String password ) throws SQLException {
     if ( url == null ) {
       throw new NullPointerException( "URL must not be null when connecting" ); //$NON-NLS-1$
+    }
+
+    // CWBA-298: options that run code or read files, unknown drivers and SQL_CONNECT are refused before anything loads
+    final JdbcPolicy policy = JdbcPolicies.current();
+    if ( policy != null ) {
+      final Map<String, String> checked = new LinkedHashMap<String, String>();
+      for ( final Map.Entry entry : properties.entrySet() ) {
+        if ( !isFilteredKey( (String) entry.getKey() ) ) {
+          checked.put( (String) entry.getKey(), (String) entry.getValue() );
+        }
+      }
+      final String refused = policy.reason( driver, url, checked, JdbcPolicies.trustEmbedded() );
+      if ( refused != null ) {
+        if ( logger.isDebugEnabled() ) {
+          logger.debug( "A report's JDBC connection was refused (" + url + "): " + refused );
+        }
+        throw new SQLException( "The report's database connection isn't allowed on this server: " + refused );
+      }
     }
 
     Driver driverImpl = null;
