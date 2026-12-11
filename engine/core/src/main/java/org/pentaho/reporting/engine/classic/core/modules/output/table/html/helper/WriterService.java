@@ -53,7 +53,7 @@ public class WriterService {
       throw new IllegalStateException();
     }
 
-    final XmlWriter docWriter = new XmlWriter( writer, xmlWriter.getTagDescription() );
+    final XmlWriter docWriter = new LinkFilteringXmlWriter( writer, xmlWriter.getTagDescription() );
     docWriter.addImpliedNamespace( HtmlPrinter.XHTML_NAMESPACE, "" );
     docWriter.setHtmlCompatiblityMode( true );
     return docWriter;
@@ -101,7 +101,7 @@ public class WriterService {
     throws UnsupportedEncodingException {
     BufferedWriter bufferedWriter = new BufferedWriter( new OutputStreamWriter( out, encoding ) );
 
-    XmlWriter xmlWriter = new XmlWriter( bufferedWriter, createTagDefinitions() );
+    XmlWriter xmlWriter = new LinkFilteringXmlWriter( bufferedWriter, createTagDefinitions() );
     xmlWriter.addImpliedNamespace( HtmlPrinter.XHTML_NAMESPACE, "" );
     xmlWriter.setHtmlCompatiblityMode( true );
 
@@ -113,7 +113,7 @@ public class WriterService {
   public static WriterService createBufferedService( OutputStream out, String encoding )
     throws UnsupportedEncodingException {
     MemoryStringWriter bufferWriter = new MemoryStringWriter( 1024 * 512 );
-    XmlWriter xmlWriter = new XmlWriter( bufferWriter, createTagDefinitions() );
+    XmlWriter xmlWriter = new LinkFilteringXmlWriter( bufferWriter, createTagDefinitions() );
     xmlWriter.setAdditionalIndent( 1 );
     xmlWriter.addImpliedNamespace( HtmlPrinter.XHTML_NAMESPACE, "" );
     xmlWriter.setHtmlCompatiblityMode( true );
