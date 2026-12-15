@@ -30,6 +30,8 @@ import java.util.regex.Pattern;
  * One more shape is allowed: the link the OPENINMANTLETAB formula writes,
  * {@code javascript:top.mantle_openTab('<text>','<text>','<url>')}, exactly as it writes it, and only when its url
  * is itself an allowed link. Anything else in a javascript: link is refused.
+ * <p>
+ * The src of an img may also be an embedded PNG, JPEG or GIF ({@link #isEmbeddedImage}).
  */
 public final class LinkTargets {
   static final Set<String> ALLOWED = Set.of( "http", "https", "mailto" );
@@ -41,6 +43,10 @@ public final class LinkTargets {
   private static final String QUOTED = "'((?:[^'\\\\\\r\\n]|\\\\[\\\\'\"&tnrfb])*)'";
   private static final Pattern MANTLE_TAB =
     Pattern.compile( "javascript:top\\.mantle_openTab\\(" + QUOTED + "," + QUOTED + "," + QUOTED + "\\)" );
+
+  /** A whole embedded PNG, JPEG or GIF, written exactly as encoders write it. Not SVG, which is a document. */
+  private static final Pattern EMBEDDED_IMAGE =
+    Pattern.compile( "data:image/(?:png|jpeg|gif);base64,[A-Za-z0-9+/]++={0,2}+" );
 
   private LinkTargets() {
   }
@@ -67,6 +73,14 @@ public final class LinkTargets {
   /** True when the HTML output may write this value as a link: an allowed target, or an OPENINMANTLETAB link. */
   public static boolean allowedInOutput( final String target ) {
     return reason( target ) == null || isMantleTab( target );
+  }
+
+  /**
+   * True for an image embedded as a data: address. Only for the src of an img, where a browser decodes it as a picture;
+   * as a link it stays refused. Pages that carry their own images use it (the web reports' HTML export and print layout).
+   */
+  static boolean isEmbeddedImage( final String source ) {
+    return source != null && EMBEDDED_IMAGE.matcher( source ).matches();
   }
 
   /** The exact link OPENINMANTLETAB writes, with an allowed url. */

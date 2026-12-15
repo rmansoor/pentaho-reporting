@@ -87,7 +87,9 @@ public class LinkFilteringXmlWriter extends XmlWriter {
   }
 
   private static boolean allowed( final String tag, final String attribute, final String value ) {
-    final boolean ok = attribute.equalsIgnoreCase( "srcset" ) ? srcsetAllowed( value ) : LinkTargets.allowedInOutput( value );
+    final boolean ok = attribute.equalsIgnoreCase( "srcset" ) ? srcsetAllowed( value )
+      : LinkTargets.allowedInOutput( value )
+        || "img".equalsIgnoreCase( tag ) && "src".equalsIgnoreCase( attribute ) && LinkTargets.isEmbeddedImage( value );
     if ( !ok && logger.isDebugEnabled() ) {
       logger.debug( "HTML output: a link was left out of <" + tag + " " + attribute + ">: " + LinkTargets.reason( value ) );
     }
