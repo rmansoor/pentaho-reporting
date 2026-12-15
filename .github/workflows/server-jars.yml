@@ -79,12 +79,15 @@ jobs:
           </settings>
           EOF
 
-      # Only the modules patched on this branch; the others come from the registry. When another module gets a patch, add
+      # Only the modules patched on this branch are published. When another module gets a patch, add
       # it here, to the collect step, and to pentaho-platform's patched-libraries workflow.
       - name: Build and test classic-core and classic-extensions-olap4j
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: mvn -B -ntp -pl engine/core,engine/extensions-olap4j verify
+        # First the modules they need, from this branch: the tests use those modules' test jars, which the registry lacks.
+        run: |
+          mvn -B -ntp -pl engine/core,engine/extensions-olap4j -am install -DskipTests
+          mvn -B -ntp -pl engine/core,engine/extensions-olap4j verify
 
       - name: Collect the jars and their POMs
         run: |
