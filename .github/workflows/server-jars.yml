@@ -1,6 +1,6 @@
 name: server-jars
 
-# Builds and tests the two reporting engine jars this branch patches for the Pentaho Server (CWBA-400).
+# Builds and tests the three reporting engine jars this branch patches for the Pentaho Server (CWBA-400).
 #
 # A push to helix/11.1 keeps the jars and their POMs as the artifact "server-jars". They are published to the registry
 # the Pentaho Server build reads by rmansoor/pentaho-platform's patched-libraries workflow, not from here: that
@@ -81,18 +81,18 @@ jobs:
 
       # Only the modules patched on this branch are published. When another module gets a patch, add
       # it here, to the collect step, and to pentaho-platform's patched-libraries workflow.
-      - name: Build and test classic-core and classic-extensions-olap4j
+      - name: Build and test classic-core, classic-extensions-olap4j and legacy-charts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         # First the modules they need, from this branch: the tests use those modules' test jars, which the registry lacks.
         run: |
-          mvn -B -ntp -pl engine/core,engine/extensions-olap4j -am install -DskipTests
-          mvn -B -ntp -pl engine/core,engine/extensions-olap4j verify
+          mvn -B -ntp -pl engine/core,engine/extensions-olap4j,engine/legacy-charts -am install -DskipTests
+          mvn -B -ntp -pl engine/core,engine/extensions-olap4j,engine/legacy-charts verify
 
       - name: Collect the jars and their POMs
         run: |
           mkdir server-jars
-          for m in core:classic-core extensions-olap4j:classic-extensions-olap4j; do
+          for m in core:classic-core extensions-olap4j:classic-extensions-olap4j legacy-charts:legacy-charts; do
             cp "engine/${m%%:*}/target/${m##*:}-11.1.0.0-SNAPSHOT.jar" "server-jars/${m##*:}.jar"
             cp "engine/${m%%:*}/pom.xml" "server-jars/${m##*:}.pom"
           done
