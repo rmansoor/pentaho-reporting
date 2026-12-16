@@ -21,6 +21,7 @@ import org.pentaho.reporting.engine.classic.core.ReportProcessingException;
 import org.pentaho.reporting.engine.classic.core.states.crosstab.CrosstabSpecification;
 import org.pentaho.reporting.engine.classic.core.util.TypedTableModel;
 
+import java.util.Arrays;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -160,6 +161,94 @@ public class SortedMergeCrosstabSpecificationIT extends TestCase {
       fail();
     } catch ( InvalidReportStateException rse ) {
       // good catch ..
+    }
+  }
+
+  /**
+   * CWBA-436: the third row moves C4 behind C6, although the first row has C4 before C6. The first row's value for C6
+   * then had no place of its own.
+   */
+  public void testLaterRowMovesColumn() throws ReportProcessingException {
+    assertColumnsInOrderOfRows( new int[][] { { 4, 6 }, { 3, 5, 6 }, { 0, 1, 2, 4 } }, 7 );
+  }
+
+  public void testColumnsFollowRowsWithEmptyCells() throws ReportProcessingException {
+    final Random random = new Random( 7 );
+    for ( int run = 0; run < 200; run++ ) {
+      final int columns = 5 + random.nextInt( 30 );
+      final int[][] rows = new int[2 + random.nextInt( 10 )][];
+      for ( int row = 0; row < rows.length; row++ ) {
+        final int[] all = new int[columns];
+        int count = 0;
+        for ( int column = 0; column < columns; column++ ) {
+          if ( random.nextInt( 3 ) == 0 ) {
+            all[count++] = column;
+          }
+        }
+        rows[row] = Arrays.copyOf( all, count );
+      }
+      assertColumnsInOrderOfRows( rows, -1 );
+    }
+  }
+
+  /** Every row finds its columns from left to right, as the padding looks for them. */
+  private void assertColumnsInOrderOfRows( final int[][] rows, final int columns ) throws ReportProcessingException {
+    final TypedTableModel model = new TypedTableModel( new String[] { "Rows", "Cols", "Data" } );
+    for ( int row = 0; row < rows.length; row++ ) {
+      for ( final int column : rows[row] ) {
+        model.addRow( "R" + row, String.format( "C%02d", column ), 1 );
+      }
+    }
+
+    final CrosstabSpecification crosstabSpecification = CrosstabTestUtil.fillSortedCrosstabSpec( model );
+    if ( columns >= 0 ) {
+      assertEquals( columns, crosstabSpecification.size() );
+    }
+    for ( int row = 0; row < rows.length; row++ ) {
+      int position = 0;
+      for ( final int column : rows[row] ) {
+        position = crosstabSpecification.indexOf( position, new Object[] { String.format( "C%02d", column ) } );
+        assertTrue( "Row " + row + " has column " + column + " in its place", position >= 0 );
+        position += 1;
+      }
+    }
+  }
+
+  /**
+   * The first row has C4 before C6, the last one C6 before C4, and neither the distances nor the loop check see it: the
+   * link from C4 to C6 was dropped by then.
+   */
+  public void testConflictWithADroppedLink() throws ReportProcessingException {
+    final TypedTableModel model = new TypedTableModel( new String[] { "Rows", "Cols", "Data" } );
+    final String[][] rows = { { "C4", "C6" }, { "C3", "C5", "C6" }, { "C6", "C4" } };
+    for ( int row = 0; row < rows.length; row++ ) {
+      for ( final String column : rows[row] ) {
+        model.addRow( "R" + row, column, 1 );
+      }
+    }
+    try {
+      CrosstabTestUtil.fillSortedCrosstabSpec( model );
+      fail();
+    } catch ( InvalidReportStateException rse ) {
+      assertTrue( rse.getMessage(), rse.getMessage().contains( "in different orders" ) );
+      assertTrue( rse.getMessage(), rse.getMessage().contains( "[C4]" ) || rse.getMessage().contains( "[C6]" ) );
+    }
+  }
+
+  /** Columns that were in the order of all rows keep their places, also where that is not the natural order. */
+  public void testOrderWithoutConflictStays() throws ReportProcessingException {
+    final TypedTableModel model = new TypedTableModel( new String[] { "Rows", "Cols", "Data" } );
+    model.addRow( "R0", "C0", 1 );
+    model.addRow( "R0", "C1", 1 );
+    model.addRow( "R0", "C2", 1 );
+    model.addRow( "R1", "C5", 1 );
+    model.addRow( "R1", "C6", 1 );
+
+    final CrosstabSpecification crosstabSpecification = CrosstabTestUtil.fillSortedCrosstabSpec( model );
+    final String[] expected = { "C0", "C5", "C1", "C6", "C2" };
+    assertEquals( expected.length, crosstabSpecification.size() );
+    for ( int i = 0; i < expected.length; i++ ) {
+      CrosstabTestUtil.assertEqualsArray( new Object[] { expected[i] }, crosstabSpecification.getKeyAt( i ) );
     }
   }
 

@@ -22,6 +22,9 @@ import org.pentaho.reporting.libraries.base.util.ObjectUtilities;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.PriorityQueue;
 
 /**
  * Computed structural data of a crosstab. It basically contains the full dataset of the column axis, which then allows
@@ -129,10 +132,79 @@ public class SortedMergeCrosstabSpecification implements CrosstabSpecification {
     Arrays.sort( dimensionNodes );
 
     this.entries.clear();
-    for ( int i = 0; i < dimensionNodes.length; i++ ) {
-      final DimensionNode node = dimensionNodes[i];
+    for ( final DimensionNode node : followRows( dimensionNodes ) ) {
       this.entries.add( node.getData() );
     }
+  }
+
+  /**
+   * Moves columns that a row has in another order. The distance from the root does not know all rows: a node only keeps
+   * the links from its farthest parents, and a later row can move one of the others behind it. A row with such columns
+   * would not find its place for a value when the report is printed. Columns that are in the order of all rows stay
+   * exactly as they are.
+   */
+  private static List<DimensionNode> followRows( final DimensionNode[] nodes ) {
+    final HashMap<DimensionNode, Integer> positions = new HashMap<DimensionNode, Integer>();
+    for ( int i = 0; i < nodes.length; i++ ) {
+      positions.put( nodes[i], i );
+    }
+    final int[] waitingFor = new int[nodes.length];
+    for ( final DimensionNode node : nodes ) {
+      for ( final DimensionNode follower : node.getFollowers() ) {
+        waitingFor[positions.get( follower )] += 1;
+      }
+    }
+
+    // the first column that has all the columns before it in place, again and again
+    final PriorityQueue<Integer> ready = new PriorityQueue<Integer>();
+    for ( int i = 0; i < nodes.length; i++ ) {
+      if ( waitingFor[i] == 0 ) {
+        ready.add( i );
+      }
+    }
+    final ArrayList<DimensionNode> ordered = new ArrayList<DimensionNode>( nodes.length );
+    while ( ready.isEmpty() == false ) {
+      final DimensionNode node = nodes[ready.poll()];
+      ordered.add( node );
+      for ( final DimensionNode follower : node.getFollowers() ) {
+        final int position = positions.get( follower );
+        waitingFor[position] -= 1;
+        if ( waitingFor[position] == 0 ) {
+          ready.add( position );
+        }
+      }
+    }
+    if ( ordered.size() < nodes.length ) {
+      throw conflict( inLoop( nodes, waitingFor ) );
+    }
+    return ordered;
+  }
+
+  /** One of the columns that wait for each other, not one that only comes after them. */
+  private static DimensionNode inLoop( final DimensionNode[] nodes, final int[] waitingFor ) {
+    final HashMap<DimensionNode, DimensionNode> before = new HashMap<DimensionNode, DimensionNode>();
+    DimensionNode current = null;
+    for ( int i = 0; i < nodes.length; i++ ) {
+      if ( waitingFor[i] > 0 ) {
+        for ( final DimensionNode follower : nodes[i].getFollowers() ) {
+          before.put( follower, nodes[i] );
+        }
+        current = nodes[i];
+      }
+    }
+    // each of them has another one before it, so going back ends in a loop
+    final HashSet<DimensionNode> seen = new HashSet<DimensionNode>();
+    while ( seen.add( current ) ) {
+      current = before.get( current );
+    }
+    return current;
+  }
+
+  /** The rows contradict each other about a column. */
+  static InvalidReportStateException conflict( final DimensionNode node ) {
+    return new InvalidReportStateException( "The rows of this crosstab have its columns in different orders, for example "
+        + "the column " + Arrays.toString( node.getData() )
+        + ". Sort the query by the row fields and then by the column fields, or let the crosstab sort its data." );
   }
 
   public void add( final DataRow dataRow ) {
