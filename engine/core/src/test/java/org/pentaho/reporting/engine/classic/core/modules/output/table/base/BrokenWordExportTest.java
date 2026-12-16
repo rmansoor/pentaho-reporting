@@ -42,7 +42,7 @@ import static org.junit.Assert.assertTrue;
  * A value that is wider than its field is broken over several lines. An export that writes the lines as one value must
  * not put a space where a line ends inside a word or number: 202 was written as 20 2 (CWBA-453).
  */
-public class BrokenWordExportIT {
+public class BrokenWordExportTest {
   /** From much too narrow to wide enough; where a value breaks depends on the fonts of the computer. */
   private static final int[] WIDTHS = { 8, 12, 16, 20, 25, 30, 40, 60, 200 };
 
