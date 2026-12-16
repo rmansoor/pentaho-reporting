@@ -384,29 +384,27 @@ public class DefaultTextExtractor extends IterateStructuralProcessStep {
       if ( manualBreak ) {
         addLinebreak();
       } else if ( lineBox.getNext() != null ) {
-        if ( lineBox.getStaticBoxLayoutProperties().isPreserveSpace() == false ) {
-          addSoftBreak();
+        if ( endsInsideWord( lineBox ) ) {
+          addEmptyBreak();
         } else {
-
-          RenderNode deepestLastChild = getDeepestLastChild( lineBox );
-          if ( deepestLastChild != null && deepestLastChild instanceof RenderableText ) {
-            RenderableText renderableText = (RenderableText) deepestLastChild;
-            int wordSize = renderableText.getGlyphs().getSize();
-            int currentOffset = renderableText.getOffset();
-            int currentLength = renderableText.getLength();
-
-            if ( wordSize == currentOffset + currentLength ) {
-              addSoftBreak();
-            } else {
-              addEmptyBreak();
-            }
-          } else {
-            addSoftBreak();
-          }
+          addSoftBreak();
         }
       }
       lineBox = (RenderBox) lineBox.getNext();
     }
+  }
+
+  /**
+   * Whether the line ends inside a word or number that was too wide for it (TextStyleKeys.WORDBREAK): its last text has
+   * only some of the glyphs of its word. The next line then goes on without any space.
+   */
+  private boolean endsInsideWord( final RenderBox lineBox ) {
+    final RenderNode last = getDeepestLastChild( lineBox );
+    if ( last instanceof RenderableText == false ) {
+      return false;
+    }
+    final RenderableText textNode = (RenderableText) last;
+    return textNode.getOffset() + textNode.getLength() < textNode.getGlyphs().getSize();
   }
 
   protected RenderNode getDeepestLastChild( RenderBox lineBox ) {
@@ -416,8 +414,10 @@ public class DefaultTextExtractor extends IterateStructuralProcessStep {
     return lineBox.getLastChild();
   }
 
+  /**
+   * A line break inside a word. The text has no space there: one would make 20 2 out of 202.
+   */
   protected void addEmptyBreak() {
-    text.append( ' ' );
   }
 
   protected void addSoftBreak() {

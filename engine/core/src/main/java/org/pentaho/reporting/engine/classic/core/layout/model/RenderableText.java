@@ -296,7 +296,8 @@ public final class RenderableText extends RenderNode implements SplittableRender
 
     RenderableText first = (RenderableText) derive( true );
     int firstLength = index - offset;
-    first.initialize( glyphs, offset, firstLength, baselineInfo, script, forceLinebreak );
+    // the line break that ends the word comes after its rest, not inside it
+    first.initialize( glyphs, offset, firstLength, baselineInfo, script, false );
 
     RenderableText rest = (RenderableText) derive( true );
     rest.initialize( glyphs, index, length - firstLength, baselineInfo, script, forceLinebreak );
