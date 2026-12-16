@@ -14,16 +14,18 @@
 
 package org.pentaho.reporting.engine.classic.core.states.crosstab;
 
-import org.pentaho.reporting.engine.classic.core.InvalidReportStateException;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 public class DimensionNode implements Comparable<DimensionNode> {
   private Object[] data;
   private HashSet<DimensionNode> previousNodes;
   private HashSet<DimensionNode> nextNodes;
+  /** Every node that comes right after this one in a row, also those that a rebalance unlinked. */
+  private LinkedHashSet<DimensionNode> followers;
   private int distanceFromRoot;
   private int rowCount;
   private boolean valid;
@@ -33,6 +35,7 @@ public class DimensionNode implements Comparable<DimensionNode> {
     this.data = data.clone();
     this.previousNodes = new HashSet<DimensionNode>();
     this.nextNodes = new HashSet<DimensionNode>();
+    this.followers = new LinkedHashSet<DimensionNode>();
   }
 
   public boolean equals( final Object o ) {
@@ -59,12 +62,17 @@ public class DimensionNode implements Comparable<DimensionNode> {
 
   public boolean addParent( final DimensionNode node ) {
     node.checkLoop( this );
+    node.followers.add( this );
     if ( this.previousNodes.add( node ) ) {
       node.nextNodes.add( this );
       invalidate();
       return true;
     }
     return false;
+  }
+
+  Set<DimensionNode> getFollowers() {
+    return followers;
   }
 
   private void removeParent( final DimensionNode previousNode ) {
@@ -86,7 +94,7 @@ public class DimensionNode implements Comparable<DimensionNode> {
     while ( open.isEmpty() == false ) {
       final DimensionNode current = open.remove( open.size() - 1 );
       if ( node.equals( current ) ) {
-        throw new InvalidReportStateException( "Looping nodes. This data-model cannot be normalized." );
+        throw SortedMergeCrosstabSpecification.conflict( node );
       }
       for ( final DimensionNode previousNode : current.previousNodes ) {
         if ( seen.add( previousNode ) ) {
