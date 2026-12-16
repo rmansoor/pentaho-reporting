@@ -43,8 +43,11 @@ import static org.junit.Assert.assertTrue;
  * not put a space where a line ends inside a word or number: 202 was written as 20 2 (CWBA-453).
  */
 public class BrokenWordExportTest {
-  /** From much too narrow to wide enough; where a value breaks depends on the fonts of the computer. */
-  private static final int[] WIDTHS = { 8, 12, 16, 20, 25, 30, 40, 60, 200 };
+  /**
+   * From much too narrow to wide enough; where a value breaks depends on the fonts of the computer. Every field has room
+   * for one character: the engine cuts a word it can't break.
+   */
+  private static final int[] WIDTHS = { 12, 16, 20, 25, 30, 40, 60, 200 };
 
   @Before
   public void setUp() {
