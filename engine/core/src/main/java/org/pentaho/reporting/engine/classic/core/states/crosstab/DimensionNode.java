@@ -74,12 +74,25 @@ public class DimensionNode implements Comparable<DimensionNode> {
     // distance of the parent node to the root of the tree.
   }
 
+  /**
+   * Checks that the given node is not this node or one of its ancestors. Each node is visited once: rows that do not
+   * share all columns give a node several parents, and the number of paths through them grows exponentially.
+   */
   private void checkLoop( final DimensionNode node ) {
-    if ( node.equals( this ) ) {
-      throw new InvalidReportStateException( "Looping nodes. This data-model cannot be normalized." );
-    }
-    for ( final DimensionNode previousNode : previousNodes ) {
-      previousNode.checkLoop( node );
+    final HashSet<DimensionNode> seen = new HashSet<DimensionNode>();
+    final ArrayList<DimensionNode> open = new ArrayList<DimensionNode>();
+    seen.add( this );
+    open.add( this );
+    while ( open.isEmpty() == false ) {
+      final DimensionNode current = open.remove( open.size() - 1 );
+      if ( node.equals( current ) ) {
+        throw new InvalidReportStateException( "Looping nodes. This data-model cannot be normalized." );
+      }
+      for ( final DimensionNode previousNode : current.previousNodes ) {
+        if ( seen.add( previousNode ) ) {
+          open.add( previousNode );
+        }
+      }
     }
   }
 
