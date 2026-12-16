@@ -21,6 +21,9 @@ import org.pentaho.reporting.engine.classic.core.ReportProcessingException;
 import org.pentaho.reporting.engine.classic.core.states.crosstab.CrosstabSpecification;
 import org.pentaho.reporting.engine.classic.core.util.TypedTableModel;
 
+import java.util.Random;
+import java.util.concurrent.atomic.AtomicReference;
+
 public class SortedMergeCrosstabSpecificationIT extends TestCase {
   public SortedMergeCrosstabSpecificationIT() {
   }
@@ -96,6 +99,64 @@ public class SortedMergeCrosstabSpecificationIT extends TestCase {
 
     try {
       final CrosstabSpecification crosstabSpecification = CrosstabTestUtil.fillSortedCrosstabSpec( model );
+      fail();
+    } catch ( InvalidReportStateException rse ) {
+      // good catch ..
+    }
+  }
+
+  /**
+   * CWBA-436: rows that do not share all columns. Checking for loops along every path through the columns took hours
+   * for this model; it runs in a thread of its own, as nothing stops it.
+   */
+  public void testManyColumnsWithEmptyCells() throws Exception {
+    final TypedTableModel model = new TypedTableModel( new String[] { "Rows", "Cols", "Data" } );
+    final Random random = new Random( 7 );
+    final int columns = 200;
+    for ( int row = 0; row < 8; row++ ) {
+      for ( int column = 0; column < columns; column++ ) {
+        // one row has them all, last: the others only have some of them
+        if ( row == 7 || random.nextBoolean() ) {
+          model.addRow( "R" + row, String.format( "C%03d", column ), 1 );
+        }
+      }
+    }
+
+    final AtomicReference<CrosstabSpecification> result = new AtomicReference<CrosstabSpecification>();
+    final Thread thread = new Thread( new Runnable() {
+      public void run() {
+        try {
+          result.set( CrosstabTestUtil.fillSortedCrosstabSpec( model ) );
+        } catch ( ReportProcessingException e ) {
+          throw new IllegalStateException( e );
+        }
+      }
+    } );
+    thread.setDaemon( true );
+    thread.start();
+    thread.join( 60000 );
+
+    final CrosstabSpecification crosstabSpecification = result.get();
+    assertNotNull( "The columns are in order within a minute", crosstabSpecification );
+    assertEquals( columns, crosstabSpecification.size() );
+    for ( int column = 0; column < columns; column++ ) {
+      CrosstabTestUtil.assertEqualsArray( new Object[] { String.format( "C%03d", column ) }, crosstabSpecification
+          .getKeyAt( column ) );
+    }
+  }
+
+  /** A loop is also found when it goes through columns that only some of the rows have. */
+  public void testConflictAcrossRowsWithEmptyCells() throws ReportProcessingException {
+    final TypedTableModel model = new TypedTableModel( new String[] { "Rows", "Cols", "Data" } );
+    model.addRow( "R0", "C0", 1 );
+    model.addRow( "R0", "C1", 1 );
+    model.addRow( "R1", "C1", 1 );
+    model.addRow( "R1", "C2", 1 );
+    model.addRow( "R2", "C2", 1 );
+    model.addRow( "R2", "C0", 1 );
+
+    try {
+      CrosstabTestUtil.fillSortedCrosstabSpec( model );
       fail();
     } catch ( InvalidReportStateException rse ) {
       // good catch ..
