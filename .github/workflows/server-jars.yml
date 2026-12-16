@@ -31,7 +31,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+      # Not setup-java's own cache, which starts from nothing after every change to a pom.xml.
+      - id: m2
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: m2-server-jars-${{ hashFiles('**/pom.xml') }}
+          restore-keys: m2-server-jars-
 
       # Pentaho's 11.1 artifacts (parent POMs, Kettle, ...) come from rmansoor/pentaho-platform's GitHub Packages
       # registry; those this build needs are public, so the workflow's own token can read them.
@@ -50,7 +56,7 @@ jobs:
             <mirrors>
               <mirror>
                 <id>github-packages</id>
-                <mirrorOf>*,!central,!github-packages</mirrorOf>
+                <mirrorOf>*,!central,!ci-repository,!github-packages</mirrorOf>
                 <url>https://maven.pkg.github.com/rmansoor/pentaho-platform</url>
               </mirror>
             </mirrors>
@@ -62,6 +68,11 @@ jobs:
                     <id>github-packages</id>
                     <url>https://maven.pkg.github.com/rmansoor/pentaho-platform</url>
                     <snapshots><enabled>true</enabled></snapshots>
+                  </repository>
+                  <!-- Three POMs that don't exist anywhere: .mvn/ci-repository/README.md -->
+                  <repository>
+                    <id>ci-repository</id>
+                    <url>file://${env.GITHUB_WORKSPACE}/.mvn/ci-repository</url>
                   </repository>
                 </repositories>
                 <pluginRepositories>
@@ -86,8 +97,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         # First the modules they need, from this branch: the tests use those modules' test jars, which the registry lacks.
         run: |
-          mvn -B -ntp -pl engine/core,engine/extensions-olap4j,engine/legacy-charts -am install -DskipTests
-          mvn -B -ntp -pl engine/core,engine/extensions-olap4j,engine/legacy-charts verify
+          .github/ci-mvn.sh -B -ntp -pl engine/core,engine/extensions-olap4j,engine/legacy-charts -am install -DskipTests
+          .github/ci-mvn.sh -B -ntp -pl engine/core,engine/extensions-olap4j,engine/legacy-charts verify
 
       - name: Collect the jars and their POMs
         run: |
@@ -103,6 +114,19 @@ jobs:
           path: server-jars/
           retention-days: 90
           if-no-files-found: error
+
+      # Only the downloads, for later runs. Pull requests read the branch's cache and don't save their own.
+      - name: Clean the Maven repository for the cache
+        if: github.ref == 'refs/heads/helix/11.1' && steps.m2.outputs.cache-hit != 'true'
+        run: |
+          # what this build installed, and the notes about failed downloads (not those about files that don't exist)
+          find ~/.m2/repository -name maven-metadata-local.xml -exec dirname {} \; | sort -u | while read -r d; do rm -rf "$d"; done
+          { find ~/.m2/repository -name '*.lastUpdated' -exec grep -lE '\.error=.' {} + || true; } | while read -r f; do rm -f "$f"; done
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/helix/11.1' && steps.m2.outputs.cache-hit != 'true'
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.m2.outputs.cache-primary-key }}
 
       - uses: actions/upload-artifact@v4
         if: failure()
