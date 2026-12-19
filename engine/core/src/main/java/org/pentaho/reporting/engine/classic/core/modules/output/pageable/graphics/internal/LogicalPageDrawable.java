@@ -32,6 +32,9 @@ import java.awt.print.Paper;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.pentaho.reporting.engine.classic.core.AttributeNames;
+import org.pentaho.reporting.engine.classic.core.layout.model.table.columns.TableColumnModel;
+import org.pentaho.reporting.engine.classic.core.layout.output.crosstab.CrosstabOutputHelper;
 import org.pentaho.reporting.engine.classic.core.ElementAlignment;
 import org.pentaho.reporting.engine.classic.core.LocalImageContainer;
 import org.pentaho.reporting.engine.classic.core.URLImageContainer;
@@ -207,9 +210,13 @@ public class LogicalPageDrawable extends IterateStructuralProcessStep implements
     private TableContext parent;
     private StrictBounds bounds;
     private StrictBounds drawArea;
+    /** Where the columns end that fit on the page; the ones from there on are left out. */
+    private long columnsEnd;
+    private int columnsLeftOut;
 
     private TableContext( final TableContext parent ) {
       this.parent = parent;
+      this.columnsEnd = Long.MAX_VALUE;
       this.bounds = new StrictBounds();
       this.drawArea = new StrictBounds();
     }
@@ -226,6 +233,11 @@ public class LogicalPageDrawable extends IterateStructuralProcessStep implements
       return parent;
     }
   }
+
+  /** The room at the page's edge for the note about the columns of a crosstab that don't fit on the page. */
+  private static final double COLUMNS_NOTE_WIDTH = 12;
+  private static final int COLUMNS_NOTE_FONTSIZE = 8;
+  private static final Color COLUMNS_NOTE_COLOR = new Color( 0xb0, 0x00, 0x20 );
 
   public static final BasicStroke DEFAULT_STROKE = new BasicStroke( 1 );
   private static final Log logger = LogFactory.getLog( LogicalPageDrawable.class );
@@ -553,7 +565,23 @@ public class LogicalPageDrawable extends IterateStructuralProcessStep implements
   }
 
   protected boolean startTableCellBox( final TableCellRenderBox box ) {
+    if ( isReachingOverPageEdge( box ) ) {
+      clip( new StrictBounds( box.getX(), box.getY(), tableContext.columnsEnd - box.getX(), box.getHeight() ) );
+    } else if ( box.getX() >= tableContext.columnsEnd ) {
+      return false;
+    }
     return startBox( box );
+  }
+
+  protected void finishTableCellBox( final TableCellRenderBox box ) {
+    if ( isReachingOverPageEdge( box ) ) {
+      clearClipping();
+    }
+  }
+
+  /** A header above columns of which only the first ones fit. */
+  private boolean isReachingOverPageEdge( final TableCellRenderBox box ) {
+    return box.getX() < tableContext.columnsEnd && box.getX() + box.getWidth() > tableContext.columnsEnd;
   }
 
   protected boolean startBox( final RenderBox box ) {
@@ -607,11 +635,72 @@ public class LogicalPageDrawable extends IterateStructuralProcessStep implements
 
   protected boolean startTableBox( final TableRenderBox box ) {
     tableContext = new TableContext( tableContext );
+    fitColumns( box );
     return startBox( box );
   }
 
   protected void finishTableBox( final TableRenderBox box ) {
+    if ( tableContext.columnsLeftOut > 0 && box.isBoxVisible( drawArea ) ) {
+      drawColumnsNote( box );
+    }
     tableContext = tableContext.pop();
+  }
+
+  /**
+   * A crosstab gets as many columns as its data has, and isn't continued on a page to the right. Finds the columns that
+   * don't fit on the page, with room for a note that says so. A column is printed whole or not at all, as a number cut
+   * off at the page's edge would read as another number.
+   */
+  private void fitColumns( final TableRenderBox box ) {
+    if ( Boolean.TRUE.equals( box.getAttributes().getAttribute( AttributeNames.Internal.NAMESPACE,
+        CrosstabOutputHelper.CROSSTAB_TABLE ) ) == false ) {
+      return;
+    }
+    final TableColumnModel columns = box.getColumnModel();
+    final long pageEnd = rootBox.getPageWidth();
+    // a point of tolerance for rounded sizes
+    if ( box.getX() + columns.getCachedSize() <= pageEnd + StrictGeomUtility.toInternalValue( 1 ) ) {
+      return;
+    }
+    final long end = pageEnd - StrictGeomUtility.toInternalValue( COLUMNS_NOTE_WIDTH );
+    int fitting = 0;
+    long position = box.getX();
+    while ( fitting < columns.getColumnCount() ) {
+      final long next = box.getX() + columns.getCellPosition( fitting ) + columns.getEffectiveColumnSize( fitting );
+      if ( next > end ) {
+        break;
+      }
+      position = next;
+      fitting += 1;
+    }
+    tableContext.columnsEnd = position;
+    tableContext.columnsLeftOut = columns.getColumnCount() - fitting;
+  }
+
+  /** Writes beside the last column that fits, upwards, how many are left out; shorter beside a low table. */
+  private void drawColumnsNote( final TableRenderBox box ) {
+    final double top = StrictGeomUtility.toExternalValue( Math.max( box.getY(), drawArea.getY() ) );
+    final double bottom =
+        StrictGeomUtility.toExternalValue( Math.min( box.getY() + box.getHeight(), drawArea.getY() + drawArea.getHeight() ) );
+    final int count = tableContext.columnsLeftOut;
+    final String columns = count == 1 ? " more column" : " more columns";
+    final String[] notes = { count + columns + ( count == 1 ? " doesn't" : " don't" ) + " fit on this page", count + columns, "+" + count };
+
+    final Graphics2D g2 = (Graphics2D) getGraphics().create();
+    g2.setFont( new Font( Font.SANS_SERIF, Font.PLAIN, COLUMNS_NOTE_FONTSIZE ) );
+    g2.setPaint( COLUMNS_NOTE_COLOR );
+    String note = notes[notes.length - 1];
+    for ( int i = 0; i < notes.length; i++ ) {
+      if ( g2.getFontMetrics().stringWidth( notes[i] ) <= bottom - top ) {
+        note = notes[i];
+        break;
+      }
+    }
+    g2.translate( StrictGeomUtility.toExternalValue( tableContext.columnsEnd ) + COLUMNS_NOTE_FONTSIZE + 1,
+        top + g2.getFontMetrics().stringWidth( note ) );
+    g2.rotate( -Math.PI / 2 );
+    g2.drawString( note, 0, 0 );
+    g2.dispose();
   }
 
   protected boolean startTableColumnGroupBox( final TableColumnGroupNode box ) {
