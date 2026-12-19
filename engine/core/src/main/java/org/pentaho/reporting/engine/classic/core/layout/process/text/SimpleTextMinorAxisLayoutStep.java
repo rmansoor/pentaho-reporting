@@ -26,6 +26,7 @@ import org.pentaho.reporting.engine.classic.core.layout.model.ParagraphRenderBox
 import org.pentaho.reporting.engine.classic.core.layout.model.RenderBox;
 import org.pentaho.reporting.engine.classic.core.layout.model.RenderNode;
 import org.pentaho.reporting.engine.classic.core.layout.output.OutputProcessorMetaData;
+import org.pentaho.reporting.engine.classic.core.layout.output.crosstab.CrosstabOutputHelper;
 import org.pentaho.reporting.engine.classic.core.layout.process.AbstractMinorAxisLayoutStep;
 import org.pentaho.reporting.engine.classic.core.layout.process.IterateSimpleStructureProcessStep;
 import org.pentaho.reporting.engine.classic.core.layout.process.alignment.CenterAlignmentProcessor;
@@ -168,15 +169,20 @@ public class SimpleTextMinorAxisLayoutStep extends IterateSimpleStructureProcess
     } else {
       lineEnd = nodeContext.getX2();
     }
+    // A text that crosses the page's edge is moved behind the edge. A crosstab's column is only as wide as its texts:
+    // there the moved text no longer fits, and exports, which have all columns, would show ".." for it.
+    final long[] pageEdges = pageGrid.getHorizontalBreaks();
+    final boolean ignorePageEdge = overflowX || pageEdges[pageEdges.length - 1] < lineEnd
+        && CrosstabOutputHelper.isInsideCrosstab( paragraph );
 
     long lineStart = Math.min( lineEnd, nodeContext.getX1() + firstLineIndent );
     if ( lineEnd - lineStart <= 0 ) {
       final long minimumChunkWidth = paragraph.getPool().getMinimumChunkWidth();
-      processor.initialize( metaData, sequence, lineStart, lineStart + minimumChunkWidth, pageGrid, overflowX );
+      processor.initialize( metaData, sequence, lineStart, lineStart + minimumChunkWidth, pageGrid, ignorePageEdge );
       nodeContext.updateX2( lineStart + minimumChunkWidth );
       logger.warn( "Auto-Corrected zero-width first-line on paragraph - " + paragraph.getName() );
     } else {
-      processor.initialize( metaData, sequence, lineStart, lineEnd, pageGrid, overflowX );
+      processor.initialize( metaData, sequence, lineStart, lineEnd, pageGrid, ignorePageEdge );
       if ( overflowX == false ) {
         nodeContext.updateX2( lineEnd );
       }

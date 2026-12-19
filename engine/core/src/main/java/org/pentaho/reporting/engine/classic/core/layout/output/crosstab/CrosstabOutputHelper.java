@@ -14,6 +14,7 @@
 
 package org.pentaho.reporting.engine.classic.core.layout.output.crosstab;
 
+import org.pentaho.reporting.engine.classic.core.AttributeNames;
 import org.pentaho.reporting.engine.classic.core.Band;
 import org.pentaho.reporting.engine.classic.core.CrosstabCell;
 import org.pentaho.reporting.engine.classic.core.CrosstabCellBody;
@@ -113,11 +114,25 @@ public final class CrosstabOutputHelper {
     return createTableBand( BandStyleKeys.LAYOUT_TABLE_ROW );
   }
 
+  /** Set on the box of a crosstab's table, to tell it from other tables. */
+  public static final String CROSSTAB_TABLE = "crosstab-table";
+
+  public static boolean isInsideCrosstab( final RenderNode node ) {
+    for ( RenderNode n = node; n != null; n = n.getParent() ) {
+      if ( n.getNodeType() == LayoutNodeTypes.TYPE_BOX_TABLE && Boolean.TRUE.equals( n.getAttributes().getAttribute(
+          AttributeNames.Internal.NAMESPACE, CROSSTAB_TABLE ) ) ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   public static Band createTable( final TableLayout tableLayout ) {
     final Band b = new Band();
     b.getStyle().setStyleProperty( BandStyleKeys.LAYOUT, BandStyleKeys.LAYOUT_TABLE );
     b.getStyle().setStyleProperty( ElementStyleKeys.INVISIBLE_CONSUMES_SPACE, true );
     b.getStyle().setStyleProperty( BandStyleKeys.TABLE_LAYOUT, tableLayout );
+    b.setAttribute( AttributeNames.Internal.NAMESPACE, CROSSTAB_TABLE, Boolean.TRUE );
 
     final StyleResolver resolver = new SimpleStyleResolver();
     final ResolverStyleSheet resolverTarget = new ResolverStyleSheet();
