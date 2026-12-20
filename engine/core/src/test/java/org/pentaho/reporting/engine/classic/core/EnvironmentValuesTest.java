@@ -25,9 +25,13 @@ import org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.Co
 import org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.csv.CSVReportUtil;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.html.HtmlReportUtil;
+import org.pentaho.reporting.engine.classic.core.parameters.DefaultListParameter;
+import org.pentaho.reporting.engine.classic.core.parameters.DefaultParameterContext;
 import org.pentaho.reporting.engine.classic.core.parameters.DefaultParameterDefinition;
 import org.pentaho.reporting.engine.classic.core.parameters.ParameterAttributeNames;
+import org.pentaho.reporting.engine.classic.core.parameters.ParameterContext;
 import org.pentaho.reporting.engine.classic.core.parameters.PlainParameter;
+import org.pentaho.reporting.engine.classic.core.util.ReportParameterValues;
 import org.pentaho.reporting.engine.classic.core.states.datarow.GlobalMasterRow;
 import org.pentaho.reporting.libraries.resourceloader.ResourceKey;
 
@@ -301,6 +305,50 @@ public class EnvironmentValuesTest {
       assertFalse( out, out.contains( "of-the-other" ) );
       s.execute( "SHUTDOWN" );
     }
+  }
+
+  /**
+   * A prompt's list query gets the real user, whatever the report declares and the reader sends: as the prompts are
+   * shown (values given or validated) and as the report runs.
+   */
+  @Test
+  public void listQueryOfAPrompt() throws Exception {
+    final String url = "jdbc:hsqldb:mem:environmentlist";
+    try ( Connection c = DriverManager.getConnection( url, "sa", "" ); Statement s = c.createStatement() ) {
+      s.execute( "CREATE TABLE SALES (OWNER VARCHAR(20), AMOUNT VARCHAR(20))" );
+      s.execute( "INSERT INTO SALES VALUES ('suzy', 'of-suzy')" );
+      s.execute( "INSERT INTO SALES VALUES ('admin', 'of-the-other')" );
+      final MasterReport report = report();
+      report.setDataFactory( sql( url ) );
+      report.setQuery( "sales" );
+      postProcess( declare( report, USER, String.class ), "=\"admin\"" );
+      declare( report, ROLES, String.class ).setDefaultValue( "Administrator" );
+      final DefaultListParameter list = new DefaultListParameter( "sales", "AMOUNT", "AMOUNT", "PICK", false, true, String.class );
+      ( (DefaultParameterDefinition) report.getParameterDefinition() ).addParameterDefinition( list );
+      report.getParameterValues().put( USER, "admin" );
+
+      final ReportParameterValues sent = new ReportParameterValues();
+      sent.put( USER, "admin" );
+      final DefaultParameterContext given = new DefaultParameterContext( report, sent );
+      try {
+        assertListed( list, given );
+        final ReportParameterValues checked = report.getParameterDefinition().getValidator()
+          .validate( null, report.getParameterDefinition(), given ).getParameterValues();
+        assertListed( list, new DefaultParameterContext( report, checked ) );
+      } finally {
+        given.close();
+      }
+      report.getParameterValues().put( "PICK", "of-suzy" );
+      report.getItemBand().addElement( field( "PICK", 400 ) );
+      assertTrue( csv( report ).contains( "of-suzy" ) );
+      s.execute( "SHUTDOWN" );
+    }
+  }
+
+  private static void assertListed( final DefaultListParameter list, final ParameterContext context ) throws Exception {
+    final org.pentaho.reporting.engine.classic.core.parameters.ParameterValues values = list.getValues( context );
+    assertEquals( 1, values.getRowCount() );
+    assertEquals( "of-suzy", values.getKeyValue( 0 ) );
   }
 
   private static SQLReportDataFactory sql( final String url ) {
