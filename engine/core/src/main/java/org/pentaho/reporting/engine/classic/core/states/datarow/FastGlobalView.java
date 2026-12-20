@@ -40,6 +40,7 @@ public final class FastGlobalView implements DataRow, MasterDataRowChangeHandler
   private int length;
   private boolean warnInvalidColumns;
   private MasterDataRowChangeEvent reusableEvent;
+  private EnvironmentColumns environmentColumns;
 
   public FastGlobalView( final FastGlobalView parent ) {
     if ( parent.modifiableNameCache ) {
@@ -55,6 +56,7 @@ public final class FastGlobalView implements DataRow, MasterDataRowChangeHandler
     }
 
     this.reusableEvent = parent.reusableEvent;
+    this.environmentColumns = parent.environmentColumns;
     this.columnChanged = parent.columnChanged.clone();
     this.columnValue = parent.columnValue.clone();
     this.columnOldValue = parent.columnOldValue.clone();
@@ -87,7 +89,39 @@ public final class FastGlobalView implements DataRow, MasterDataRowChangeHandler
     return reusableEvent;
   }
 
+  /**
+   * Keeps the given columns for the report environment: from now on only the handler returned by
+   * {@link #getEnvironmentHandler()} adds, changes or removes them.
+   */
+  void setEnvironmentColumns( final EnvironmentColumns environmentColumns ) {
+    this.environmentColumns = environmentColumns;
+  }
+
+  /** The way in for the report environment's own values. */
+  MasterDataRowChangeHandler getEnvironmentHandler() {
+    return new MasterDataRowChangeHandler() {
+      public MasterDataRowChangeEvent getReusableEvent() {
+        return FastGlobalView.this.getReusableEvent();
+      }
+
+      public void dataRowChanged( final MasterDataRowChangeEvent event ) {
+        applyChange( event );
+      }
+    };
+  }
+
   public void dataRowChanged( final MasterDataRowChangeEvent chEvent ) {
+    final String name = chEvent.getColumnName();
+    if ( environmentColumns != null && environmentColumns.contains( name ) ) {
+      if ( chEvent.getType() != MasterDataRowChangeEvent.COLUMN_REMOVED ) {
+        environmentColumns.ignored( name, get( name ), chEvent.getColumnValue() );
+      }
+      return;
+    }
+    applyChange( chEvent );
+  }
+
+  private void applyChange( final MasterDataRowChangeEvent chEvent ) {
     // rebuild the global view and tracks changes ..
     final int type = chEvent.getType();
     if ( type == MasterDataRowChangeEvent.COLUMN_ADDED ) {
