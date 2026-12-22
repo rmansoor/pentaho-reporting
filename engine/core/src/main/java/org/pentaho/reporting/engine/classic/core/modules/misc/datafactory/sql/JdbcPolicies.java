@@ -83,30 +83,53 @@ public final class JdbcPolicies {
    * The platform's loaded connectors: {@code Connectors.urlRules()} returns, for each, a map with "id", "prefixes"
    * (a list of strings) and "driverClass". None when the platform isn't there.
    */
-  @SuppressWarnings( "unchecked" )
   static List<JdbcPolicy.ConnectorUrl> platformConnectors() {
+    return platformConnectors( PLATFORM_CONNECTORS, JdbcPolicies.class.getClassLoader() );
+  }
+
+  /** {@link #platformConnectors()} with the class and loader given; remembers when there is no platform. */
+  static List<JdbcPolicy.ConnectorUrl> platformConnectors( String className, ClassLoader loader ) {
     if ( noPlatform ) {
       return List.of();
     }
     try {
       Method m = urlRules;
       if ( m == null ) {
-        m = Class.forName( PLATFORM_CONNECTORS, true, JdbcPolicies.class.getClassLoader() ).getMethod( "urlRules" );
+        m = urlRules( className, loader );
         urlRules = m;
       }
-      List<JdbcPolicy.ConnectorUrl> out = new ArrayList<>();
-      for ( Map<String, Object> rule : (List<Map<String, Object>>) m.invoke( null ) ) {
-        Object prefixes = rule.get( "prefixes" );
-        out.add( new JdbcPolicy.ConnectorUrl( String.valueOf( rule.get( "id" ) ),
-          prefixes instanceof List ? (List<String>) prefixes : List.of(), (String) rule.get( "driverClass" ) ) );
-      }
-      return out;
-    } catch ( ClassNotFoundException | NoSuchMethodException e ) {
+      return connectors( m );
+    } catch ( ClassNotFoundException | NoSuchMethodException | LinkageError e ) {
+      // LinkageError: the platform's class is there but not what it needs (CWBA-625: Connectors without the
+      // connector runtime throws NoClassDefFoundError on lookup); the same as no platform
       noPlatform = true;
       return List.of();
     } catch ( ReflectiveOperationException | RuntimeException e ) {
       return List.of();
     }
+  }
+
+  /** The {@code urlRules()} method of the named class, as the given class loader finds it. */
+  static Method urlRules( String className, ClassLoader loader ) throws ClassNotFoundException, NoSuchMethodException {
+    return Class.forName( className, true, loader ).getMethod( "urlRules" );
+  }
+
+  /** The connectors one {@code urlRules()} call lists. */
+  @SuppressWarnings( "unchecked" )
+  static List<JdbcPolicy.ConnectorUrl> connectors( Method urlRules ) throws ReflectiveOperationException {
+    List<JdbcPolicy.ConnectorUrl> out = new ArrayList<>();
+    for ( Map<String, Object> rule : (List<Map<String, Object>>) urlRules.invoke( null ) ) {
+      Object prefixes = rule.get( "prefixes" );
+      out.add( new JdbcPolicy.ConnectorUrl( String.valueOf( rule.get( "id" ) ),
+        prefixes instanceof List ? (List<String>) prefixes : List.of(), (String) rule.get( "driverClass" ) ) );
+    }
+    return out;
+  }
+
+  /** For tests: forget what the platform lookup found, so the next call looks again. */
+  static void forgetPlatform() {
+    urlRules = null;
+    noPlatform = false;
   }
 
   static JdbcPolicy from( Configuration config ) {
