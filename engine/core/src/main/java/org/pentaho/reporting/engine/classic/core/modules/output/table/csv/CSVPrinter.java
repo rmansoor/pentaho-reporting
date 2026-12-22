@@ -98,6 +98,8 @@ public class CSVPrinter {
     try {
       if ( textExtractor == null ) {
         textExtractor = new DefaultTextExtractor( metaData );
+        // CSV isn't a page: a value wider than its field is written whole, not cut to ".." (CWBA-471)
+        textExtractor.setWholeText( true );
 
         final String separator =
             metaData.getConfiguration().getConfigProperty( CSVTableModule.SEPARATOR, CSVTableModule.SEPARATOR_DEFAULT );
