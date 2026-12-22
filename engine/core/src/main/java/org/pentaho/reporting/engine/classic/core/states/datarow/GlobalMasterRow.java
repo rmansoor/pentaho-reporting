@@ -35,6 +35,14 @@ import org.pentaho.reporting.engine.classic.core.wizard.DefaultDataAttributeCont
 import javax.swing.table.TableModel;
 
 public final class GlobalMasterRow implements MasterDataRow {
+  /**
+   * Where warnings about report items named like system values go (see {@code EnvironmentColumns}): the given sink,
+   * or the log again when null. For tests, which can't rely on the logging back end the build puts on the class path.
+   */
+  public static void setEnvironmentWarnings( final java.util.function.Consumer<String> sink ) {
+    EnvironmentColumns.setWarnings( sink );
+  }
+
   private GlobalMasterRow parentRow;
   private FastGlobalView globalView;
   private DataFactory dataFactory;
@@ -45,6 +53,7 @@ public final class GlobalMasterRow implements MasterDataRow {
   private OutputProcessorMetaData outputProcessorMetaData;
 
   private ReportEnvironmentDataRow environmentDataRow;
+  private EnvironmentColumns environmentColumns;
   private ParameterDataRow parameterDataRow;
   private ExpressionDataRow expressionDataRow;
   private ImportedVariablesDataRow importedDataRow;
@@ -88,7 +97,9 @@ public final class GlobalMasterRow implements MasterDataRow {
     gmr.schemaCompiler =
         new ProcessingDataSchemaCompiler( schemaDefinition, dac, reportContext.getResourceManager(), null );
     gmr.dataSchema = null;
-    gmr.setEnvironmentDataRow( new ReportEnvironmentDataRow( reportContext.getEnvironment() ) );
+    final ReportEnvironmentDataRow environment = new ReportEnvironmentDataRow( reportContext.getEnvironment() );
+    gmr.environmentColumns = new EnvironmentColumns( environment, reportContext );
+    gmr.setEnvironmentDataRow( environment );
     gmr.setParameterDataRow( parameterDataRow );
     return gmr;
   }
@@ -127,6 +138,7 @@ public final class GlobalMasterRow implements MasterDataRow {
     dataFactory.add( reportFactory );
     dataFactory.add( this.dataFactory );
     gmr.dataFactory = dataFactory;
+    gmr.environmentColumns = environmentColumns;
     gmr.setEnvironmentDataRow( environmentDataRow );
     gmr.setParameterDataRow( parameterDataRow );
     return gmr;
@@ -176,13 +188,14 @@ public final class GlobalMasterRow implements MasterDataRow {
 
   private void setEnvironmentDataRow( final ReportEnvironmentDataRow environmentDataRow ) {
     if ( this.environmentDataRow != null ) {
-      DataRowEventHelper.removeAllColumns( this.environmentDataRow, this.globalView );
+      DataRowEventHelper.removeAllColumns( this.environmentDataRow, this.globalView.getEnvironmentHandler() );
     }
 
     this.environmentDataRow = environmentDataRow;
 
     if ( environmentDataRow != null ) {
-      DataRowEventHelper.addColumns( environmentDataRow, this.globalView );
+      this.globalView.setEnvironmentColumns( environmentColumns );
+      DataRowEventHelper.addColumns( environmentDataRow, this.globalView.getEnvironmentHandler() );
     }
 
     this.dataSchema = null;
@@ -219,6 +232,7 @@ public final class GlobalMasterRow implements MasterDataRow {
     o.storedGlobalView = storedGlobalView;
     o.storedPaddingData = storedPaddingData;
     o.environmentDataRow = environmentDataRow;
+    o.environmentColumns = environmentColumns;
     o.outputProcessorMetaData = outputProcessorMetaData;
     o.dataFactory = dataFactory;
     o.dataSchema = dataSchema;
@@ -275,6 +289,7 @@ public final class GlobalMasterRow implements MasterDataRow {
     dataRow.storedPaddingData = storedPaddingData;
     dataRow.storedGlobalView = storedGlobalView;
     dataRow.environmentDataRow = environmentDataRow;
+    dataRow.environmentColumns = environmentColumns;
     dataRow.outputProcessorMetaData = outputProcessorMetaData;
     if ( deepTraversingOnly == false ) {
       dataRow.globalView = globalView.advance();
@@ -288,7 +303,7 @@ public final class GlobalMasterRow implements MasterDataRow {
     dataRow.resourceBundleFactory = resourceBundleFactory;
 
     if ( environmentDataRow != null ) {
-      DataRowEventHelper.refreshDataRow( dataRow.environmentDataRow, dataRow.globalView );
+      DataRowEventHelper.refreshDataRow( dataRow.environmentDataRow, dataRow.globalView.getEnvironmentHandler() );
     }
 
     if ( parameterDataRow != null ) {
@@ -428,7 +443,7 @@ public final class GlobalMasterRow implements MasterDataRow {
 
   public void refresh() {
     if ( environmentDataRow != null ) {
-      DataRowEventHelper.refreshDataRow( environmentDataRow, this.globalView );
+      DataRowEventHelper.refreshDataRow( environmentDataRow, this.globalView.getEnvironmentHandler() );
     }
     if ( parameterDataRow != null ) {
       DataRowEventHelper.refreshDataRow( parameterDataRow, this.globalView );
