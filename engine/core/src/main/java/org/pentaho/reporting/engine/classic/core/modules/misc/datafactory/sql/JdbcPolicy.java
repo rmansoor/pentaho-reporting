@@ -87,12 +87,80 @@ public final class JdbcPolicy {
   /** The engine's property whose SQL runs when the connection opens. */
   public static final String SQL_CONNECT = "SQL_CONNECT";
 
+  /**
+   * A connector installed on the server (CWBA-625): the URL prefixes it answers, each {@code jdbc:<scheme>:…} ending
+   * with {@code :}, and its driver class. Its URLs are allowed even when their scheme isn't on the allow-list; a
+   * connection that names a driver must name this one. The other checks (options, SQL_CONNECT, embedded databases)
+   * apply as for any URL.
+   */
+  public static final class ConnectorUrl {
+    private final String id;
+    private final List<String> prefixes;
+    private final String driverClass;
+
+    public ConnectorUrl( String id, List<String> prefixes, String driverClass ) {
+      this.id = id;
+      List<String> ok = new ArrayList<>();
+      for ( String p : prefixes == null ? List.<String>of() : prefixes ) {
+        // only whole prefixes up to a separator: "jdbc:foo:" never matches "jdbc:foobar:"
+        if ( p != null && p.length() > 6 && p.regionMatches( true, 0, "jdbc:", 0, 5 ) && p.endsWith( ":" ) ) {
+          ok.add( p.toLowerCase( Locale.ROOT ) );
+        }
+      }
+      this.prefixes = List.copyOf( ok );
+      this.driverClass = driverClass;
+    }
+
+    public String id() {
+      return id;
+    }
+
+    public List<String> prefixes() {
+      return prefixes;
+    }
+
+    public String driverClass() {
+      return driverClass;
+    }
+  }
+
   private final Mode mode;
   private final Set<String> schemes;
+  private final List<ConnectorUrl> connectors;
 
   public JdbcPolicy( Mode mode, Set<String> schemes ) {
+    this( mode, schemes, List.of() );
+  }
+
+  /** @param connectors the connectors installed on the server (CWBA-625); their URLs are allowed too */
+  public JdbcPolicy( Mode mode, Set<String> schemes, List<ConnectorUrl> connectors ) {
     this.mode = mode == null ? Mode.ALLOW_LIST : mode;
     this.schemes = schemes == null ? DEFAULT_SCHEMES : Set.copyOf( lower( schemes ) );
+    this.connectors = connectors == null ? List.of() : List.copyOf( connectors );
+  }
+
+  /** The installed connectors this policy knows. */
+  public List<ConnectorUrl> connectors() {
+    return connectors;
+  }
+
+  /** The connector whose longest prefix starts the URL, or null. */
+  public ConnectorUrl connectorFor( String url ) {
+    if ( url == null ) {
+      return null;
+    }
+    String u = url.trim();
+    ConnectorUrl best = null;
+    int length = 0;
+    for ( ConnectorUrl c : connectors ) {
+      for ( String p : c.prefixes() ) {
+        if ( p.length() > length && u.regionMatches( true, 0, p, 0, p.length() ) ) {
+          best = c;
+          length = p.length();
+        }
+      }
+    }
+    return best;
   }
 
   /** The default for new installs: the allow-list with the deny-lists on. */
@@ -141,11 +209,21 @@ public final class JdbcPolicy {
     }
     int colon = u.indexOf( ':', 5 );
     String scheme = ( colon < 0 ? u.substring( 5 ) : u.substring( 5, colon ) ).toLowerCase( Locale.ROOT );
-    if ( !schemes.contains( scheme ) ) {
-      return "jdbc:" + scheme + " connections aren't allowed on this server; allowed: " + String.join( ", ", new java.util.TreeSet<>( schemes ) );
+    ConnectorUrl connector = connectorFor( u );
+    if ( connector == null && !schemes.contains( scheme ) ) {
+      String allowed = String.join( ", ", new java.util.TreeSet<>( schemes ) );
+      java.util.TreeSet<String> installed = new java.util.TreeSet<>();
+      connectors.forEach( c -> installed.addAll( c.prefixes() ) );
+      return "jdbc:" + scheme + " connections aren't allowed on this server; allowed: " + allowed
+        + ( installed.isEmpty() ? "" : "; installed connectors: " + String.join( ", ", installed ) );
     }
-    if ( driver != null && !driver.isBlank() && !DRIVERS.getOrDefault( scheme, Set.of() ).contains( driver.trim() ) ) {
-      return "The driver class " + driver.trim() + " isn't a known driver for jdbc:" + scheme;
+    if ( driver != null && !driver.isBlank() ) {
+      String d = driver.trim();
+      if ( connector != null ? !d.equals( connector.driverClass() )
+        : !DRIVERS.getOrDefault( scheme, Set.of() ).contains( d ) ) {
+        return "The driver class " + d + " isn't "
+          + ( connector != null ? "the driver of the connector " + connector.id() : "a known driver for jdbc:" + scheme );
+      }
     }
     Map<String, String> options = new LinkedHashMap<>( options( scheme, u ) );
     if ( properties != null ) {
