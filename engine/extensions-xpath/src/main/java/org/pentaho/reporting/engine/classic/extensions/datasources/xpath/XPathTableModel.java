@@ -23,11 +23,19 @@ import org.pentaho.reporting.libraries.base.util.StringUtils;
 import org.pentaho.reporting.libraries.resourceloader.ResourceData;
 import org.pentaho.reporting.libraries.resourceloader.ResourceLoadingException;
 import org.pentaho.reporting.libraries.resourceloader.ResourceManager;
+import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
+import org.pentaho.reporting.libraries.base.config.Configuration;
+import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
 
 import javax.swing.table.AbstractTableModel;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.namespace.QName;
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
@@ -313,26 +321,59 @@ public class XPathTableModel extends AbstractTableModel {
     return null;
   }
 
-  private NodeList evaluateNodeList( final XPath xpath, final String xpathQuery,
-                                     final ResourceData xmlResourceData, final ResourceManager resourceManager )
-    throws XPathExpressionException, ResourceLoadingException, IOException {
+  /**
+   * Reads the XML with a parser that refuses document type declarations (unless {@link
+   * LegacyXPathTableModel#XPATH_ENABLE_DTDS} is "true", as for legacy queries) and never loads external entities,
+   * external DTDs or XIncludes.
+   */
+  private static Document parse( final ResourceData xmlResourceData, final ResourceManager resourceManager )
+    throws ResourceLoadingException, IOException {
     final InputStream stream = xmlResourceData.getResourceAsStream( resourceManager );
     try {
-      return (NodeList) xpath.evaluate( xpathQuery, new InputSource( stream ), XPathConstants.NODESET );
+      return builder( ClassicEngineBoot.getInstance().getGlobalConfig() ).parse( new InputSource( stream ) );
+    } catch ( ParserConfigurationException | SAXException e ) {
+      throw new IOException( "The XML couldn't be read: " + e.getMessage(), e );
     } finally {
       stream.close();
     }
   }
 
+  static DocumentBuilder builder( final Configuration configuration ) throws ParserConfigurationException {
+    final DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+    dbf.setNamespaceAware( true );
+    dbf.setXIncludeAware( false );
+    dbf.setExpandEntityReferences( false );
+    dbf.setFeature( XMLConstants.FEATURE_SECURE_PROCESSING, true );
+    if ( !"true".equals( configuration.getConfigProperty( LegacyXPathTableModel.XPATH_ENABLE_DTDS ) ) ) {
+      dbf.setFeature( LegacyXPathTableModel.DISALLOW_DOCTYPE_DECL, true );
+    }
+    dbf.setFeature( "http://xml.org/sax/features/external-general-entities", false );
+    dbf.setFeature( "http://xml.org/sax/features/external-parameter-entities", false );
+    dbf.setFeature( "http://apache.org/xml/features/nonvalidating/load-external-dtd", false );
+    for ( final String property : new String[] { XMLConstants.ACCESS_EXTERNAL_DTD, XMLConstants.ACCESS_EXTERNAL_SCHEMA } ) {
+      try {
+        dbf.setAttribute( property, "" );
+      } catch ( IllegalArgumentException notSupported ) {
+        // a parser without these properties (Xerces): the features above and the entity resolver below apply
+      }
+    }
+    final DocumentBuilder builder = dbf.newDocumentBuilder();
+    builder.setEntityResolver( ( publicId, systemId ) -> {
+      throw new SAXException( "External entities aren't read: " + systemId );
+    } );
+    return builder;
+  }
+
+  private NodeList evaluateNodeList( final XPath xpath, final String xpathQuery,
+                                     final ResourceData xmlResourceData, final ResourceManager resourceManager )
+    throws XPathExpressionException, ResourceLoadingException, IOException {
+    return (NodeList) xpath.evaluate( xpathQuery, parse( xmlResourceData, resourceManager ), XPathConstants.NODESET );
+  }
+
   private Node evaluateNode( final XPath xpath, final String xpathQuery,
                              final ResourceData xmlResourceData, final ResourceManager resourceManager )
     throws XPathExpressionException, ResourceLoadingException, IOException {
-    final InputStream stream = xmlResourceData.getResourceAsStream( resourceManager );
-    try {
-      return (Node) xpath.evaluate( xpathQuery, new InputSource( stream ), XPathConstants.NODE );
-    } finally {
-      stream.close();
-    }
+    return (Node) xpath.evaluate( xpathQuery, parse( xmlResourceData, resourceManager ), XPathConstants.NODE );
   }
 
   public Class getColumnClass( final int columnIndex ) {
