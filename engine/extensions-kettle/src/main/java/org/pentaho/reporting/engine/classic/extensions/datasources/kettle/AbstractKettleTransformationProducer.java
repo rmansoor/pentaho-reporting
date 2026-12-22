@@ -277,7 +277,9 @@ public abstract class AbstractKettleTransformationProducer implements KettleTran
   private Trans prepareTransformation( final DataRow parameters,
                                        final DataFactoryContext context,
                                        final TransMeta transMeta )
-    throws EvaluationException, ParseException, KettleException {
+    throws EvaluationException, ParseException, KettleException, ReportDataFactoryException {
+    // the server decides whether this report may run this transformation, before anything of it runs
+    KettleRunPolicy.check( context, transMeta );
     final FormulaContext formulaContext = new WrappingFormulaContext( context.getFormulaContext(), parameters );
     final String[] params = fillArguments( formulaContext );
 
