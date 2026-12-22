@@ -32,6 +32,7 @@ import org.pentaho.reporting.libraries.resourceloader.ResourceManager;
 import org.pentaho.reporting.libraries.resourceloader.UnrecognizedLoaderException;
 import org.pentaho.reporting.libraries.resourceloader.loader.LoaderUtils;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
@@ -70,7 +71,10 @@ public class ZipResourceBundleLoader implements ResourceBundleLoader {
         return null;
       }
 
-      final InputStream stream = rawData.getResourceAsStream( resourceManager );
+      // The whole bundle is unpacked into memory below: bound what it unpacks to first (Helix CWBA-546).
+      final byte[] packed = rawData.getResource( resourceManager );
+      BundleUnpackLimit.check( packed );
+      final InputStream stream = new ByteArrayInputStream( packed );
       try {
         final ZipReadRepository zipReadRepository = new ZipReadRepository( stream );
         final String bundleType = BundleUtilities.getBundleType( zipReadRepository );

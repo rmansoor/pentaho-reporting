@@ -552,7 +552,10 @@ public class HtmlTextExtractorHelper {
     if( convertToBase64 ) {
       convertImageDataToBase64( name, attrList, image, type, quality );
     }
-    writeImageTag( styleSheet, width, height, contentWidth, contentHeight, attrList );
+    // CWBA-539: the picture was drawn at the element's size (see cb above), with the drawable placing and scaling
+    // itself inside it as it does in PDF. Showing it at the drawable's own size squashed it (a barcode 170 x 48 pt
+    // came out 191 x 24 px), so it is shown at the size it was drawn at.
+    writeImageTag( styleSheet, width, height, 0, 0, attrList );
 
     if ( imageMap != null ) {
       ImageMapWriter.writeImageMap( xmlWriter, imageMap, RenderUtility.getNormalizationScale( metaData ) );

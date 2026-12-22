@@ -58,6 +58,7 @@ public class DefaultTextExtractor extends IterateStructuralProcessStep {
   private long contentAreaX2;
   private boolean ellipseDrawn;
   private boolean clipOnWordBoundary;
+  private boolean wholeText;
 
   public DefaultTextExtractor( final OutputProcessorMetaData metaData ) {
     if ( metaData == null ) {
@@ -71,6 +72,19 @@ public class DefaultTextExtractor extends IterateStructuralProcessStep {
     this.clipOnWordBoundary =
         "true".equals( metaData.getConfiguration().getConfigProperty(
             "org.pentaho.reporting.engine.classic.core.LastLineBreaksOnWordBoundary" ) );
+  }
+
+  /**
+   * Whether a line wider than its field is written whole, without the cut and the reserved literal (".."). For exports
+   * that aren't laid out as a page, such as CSV: a field narrower than one character can't break its value over lines,
+   * and the value would otherwise be lost (CWBA-471). Off by default, so page-like exports draw what the page shows.
+   */
+  public void setWholeText( final boolean wholeText ) {
+    this.wholeText = wholeText;
+  }
+
+  public boolean isWholeText() {
+    return wholeText;
   }
 
   protected CodePointBuffer getCodePointBuffer() {
@@ -436,7 +450,7 @@ public class DefaultTextExtractor extends IterateStructuralProcessStep {
 
     final boolean overflowProperty = lineBox.getParent().getStaticBoxLayoutProperties().isOverflowX();
 
-    this.textLineOverflow = ( ( lineBox.getX() + lineBox.getWidth() ) > contentAreaX2 ) && overflowProperty == false;
+    this.textLineOverflow = ( ( lineBox.getX() + lineBox.getWidth() ) > contentAreaX2 ) && overflowProperty == false && wholeText == false;
 
     if ( textLineOverflow ) {
       revalidateTextEllipseProcessStep.compute( lineBox, contentAreaX1, contentAreaX2 );

@@ -70,22 +70,31 @@ public class ImportedVariablesDataRow extends StaticDataRow {
       throw new NullPointerException();
     }
 
-    // final DataRow globalView = innerRow.getGlobalView();
-    final int cols = parameterMappings.length;
+    // An export mapping's name is the parent's name for the value and its alias the sub-report's column
+    // (SubReport#addExportParameter). The parent reads the value under the export's name (CWBA-531); before that fix
+    // it read it under the sub-report's name, which keeps working for reports that rely on it, unless another export
+    // gives the parent that name.
     this.dataAttributes = new HashMap<String, DataAttributes>();
-    this.outerNames = new String[cols];
-    this.innerNames = outerNames;
-    final Object[] values = new Object[cols];
-    setData( outerNames, values );
-    for ( int i = 0; i < cols; i++ ) {
+    final java.util.LinkedHashMap<String, String> outerToInner = new java.util.LinkedHashMap<String, String>();
+    for ( int i = 0; i < parameterMappings.length; i++ ) {
       final ParameterMapping mapping = parameterMappings[i];
-      final String name = mapping.getAlias();
-      if ( name == null ) {
+      final String outer = mapping.getName();
+      final String inner = mapping.getAlias();
+      if ( outer == null || inner == null ) {
         throw new IllegalStateException( "Every column must have a name." );
       }
-      outerNames[i] = name;
+      outerToInner.put( outer, inner );
     }
-    setData( outerNames, values );
+    for ( int i = 0; i < parameterMappings.length; i++ ) {
+      final String inner = parameterMappings[i].getAlias();
+      if ( !outerToInner.containsKey( inner ) ) {
+        outerToInner.put( inner, inner );
+      }
+    }
+    final int cols = outerToInner.size();
+    this.outerNames = outerToInner.keySet().toArray( new String[cols] );
+    this.innerNames = outerToInner.values().toArray( new String[cols] );
+    setData( outerNames, new Object[cols] );
   }
 
   protected ImportedVariablesDataRow( final ImportedVariablesDataRow dataRow ) {
