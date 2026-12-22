@@ -101,6 +101,12 @@ public abstract class CategoricalChartExpression extends AbstractChartExpression
 
   private Double lowerMargin;
   private Double upperMargin;
+  /**
+   * Space above the largest value on the range (value) axis, as a share of the axis length, for example 0.3 to leave
+   * room for item labels on the longest bar (CWBA-488). Unset (null) leaves the axis exactly as before. Unlike a
+   * post-processing script, it needs no script evaluation, and it applies at every compatibility level.
+   */
+  private Double rangeUpperMargin;
   private Double categoryMargin;
 
   protected CategoricalChartExpression() {
@@ -414,6 +420,14 @@ public abstract class CategoricalChartExpression extends AbstractChartExpression
     return scaleFactor;
   }
 
+  public Double getRangeUpperMargin() {
+    return rangeUpperMargin;
+  }
+
+  public void setRangeUpperMargin( final Double rangeUpperMargin ) {
+    this.rangeUpperMargin = rangeUpperMargin;
+  }
+
   public void setScaleFactor( final double scaleFactor ) {
     this.scaleFactor = scaleFactor;
   }
@@ -657,6 +671,12 @@ public abstract class CategoricalChartExpression extends AbstractChartExpression
             rangeAxis.setLowerBound( getRangeMinimum() );
           }
         }
+      }
+    }
+    if ( rangeAxis != null && rangeUpperMargin != null ) {
+      final double margin = rangeUpperMargin.doubleValue();
+      if ( margin >= 0 && margin < 1 ) {
+        rangeAxis.setUpperMargin( margin );
       }
     }
   }
