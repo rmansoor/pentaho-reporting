@@ -24,6 +24,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * The names the report environment fills (env::username, env::roles, ..). Reports filter data by these values, so a
@@ -34,6 +35,13 @@ import java.util.Set;
  */
 final class EnvironmentColumns {
   private static final Log logger = LogFactory.getLog( GlobalMasterRow.class );
+  private static final Consumer<String> LOG = logger::warn;
+  /** Where the warnings go: the log, or a test's list. */
+  private static volatile Consumer<String> warnings = LOG;
+
+  static void setWarnings( final Consumer<String> sink ) {
+    warnings = sink == null ? LOG : sink;
+  }
 
   private final Set<String> names;
   private final Set<String> reported;
@@ -55,7 +63,7 @@ final class EnvironmentColumns {
    */
   void ignored( final String name, final Object environmentValue, final Object value ) {
     if ( Objects.deepEquals( environmentValue, value ) == false && reported.add( name ) ) {
-      logger.warn( "Report " + report + ": the report has a parameter, function or query column named " + name
+      warnings.accept( "Report " + report + ": the report has a parameter, function or query column named " + name
           + ", which is the name of a system value. The report's own value is not used." );
     }
   }

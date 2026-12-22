@@ -35,6 +35,14 @@ import org.pentaho.reporting.engine.classic.core.wizard.DefaultDataAttributeCont
 import javax.swing.table.TableModel;
 
 public final class GlobalMasterRow implements MasterDataRow {
+  /**
+   * Where warnings about report items named like system values go (see {@code EnvironmentColumns}): the given sink,
+   * or the log again when null. For tests, which can't rely on the logging back end the build puts on the class path.
+   */
+  public static void setEnvironmentWarnings( final java.util.function.Consumer<String> sink ) {
+    EnvironmentColumns.setWarnings( sink );
+  }
+
   private GlobalMasterRow parentRow;
   private FastGlobalView globalView;
   private DataFactory dataFactory;

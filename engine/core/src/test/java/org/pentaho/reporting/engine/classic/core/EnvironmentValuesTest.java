@@ -14,7 +14,6 @@
 
 package org.pentaho.reporting.engine.classic.core;
 
-import org.apache.commons.logging.LogFactory;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.pentaho.reporting.engine.classic.core.elementfactory.TextFieldElementFactory;
@@ -40,7 +39,6 @@ import javax.swing.table.TableModel;
 import java.awt.geom.Point2D;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.sql.Connection;
@@ -403,25 +401,17 @@ public class EnvironmentValuesTest {
     assertFalse( warnings.get( 0 ), warnings.get( 0 ).contains( "admin" ) || warnings.get( 0 ).contains( "suzy" ) );
   }
 
-  /** Runs the report; the module's tests log to System.err (src/test/resources/commons-logging.properties). */
+  /** Runs the report and returns the warnings about items named like system values. */
   private static List<String> warnings( final MasterReport report ) throws Exception {
-    final PrintStream err = System.err;
-    final ByteArrayOutputStream log = new ByteArrayOutputStream();
-    System.setErr( new PrintStream( log, true, "UTF-8" ) );
+    final List<String> found = new ArrayList<String>();
+    GlobalMasterRow.setEnvironmentWarnings( found::add );
     try {
-      LogFactory.getLog( GlobalMasterRow.class ).warn( "the log is read" );
       HtmlReportUtil.createStreamHTML( report, new ByteArrayOutputStream() );
     } finally {
-      System.setErr( err );
+      GlobalMasterRow.setEnvironmentWarnings( null );
     }
-    final String text = log.toString( "UTF-8" );
-    assertTrue( text, text.contains( "the log is read" ) );
-    final List<String> found = new ArrayList<String>();
-    for ( final String line : text.split( "\\R" ) ) {
-      if ( line.contains( "system value" ) ) {
-        assertTrue( line, line.contains( "WARN" ) );
-        found.add( line );
-      }
+    for ( final String line : found ) {
+      assertTrue( line, line.contains( "system value" ) );
     }
     return found;
   }
