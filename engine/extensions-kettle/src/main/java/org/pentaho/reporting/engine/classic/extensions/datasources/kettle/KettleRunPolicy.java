@@ -77,7 +77,7 @@ public final class KettleRunPolicy {
       throw new ReportDataFactoryException( "The server could not check the transformation of this data source", e );
     }
     if ( why != null ) {
-      throw new ReportDataFactoryException( "The transformation" + ( name == null ? "" : " '" + name + "'" )
+      throw new KettleRunRefusedException( "The transformation" + ( name == null ? "" : " '" + name + "'" )
         + " of this data source may not run on this server: " + why );
     }
   }

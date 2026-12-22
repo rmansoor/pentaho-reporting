@@ -94,6 +94,8 @@ public class KettleRunPolicyTest {
     } catch ( ReportDataFactoryException e ) {
       assertTrue( e.getMessage(), e.getMessage().contains( "user suzy" ) );
       assertTrue( e.getMessage(), e.getMessage().contains( "Regional cleanup" ) );
+      // its own type, which the platform's reporting action shows as the run's failure reason
+      assertTrue( e instanceof KettleRunRefusedException );
     }
   }
 
@@ -104,6 +106,7 @@ public class KettleRunPolicyTest {
       fail( "expected a refusal" );
     } catch ( ReportDataFactoryException e ) {
       assertNotNull( e.getMessage() );
+      assertTrue( "a failed check is not a refusal for people", !( e instanceof KettleRunRefusedException ) );
     }
   }
 
