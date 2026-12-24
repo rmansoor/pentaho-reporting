@@ -24,6 +24,7 @@ import org.jfree.chart.axis.DateTickUnit;
 import org.jfree.chart.axis.LogarithmicAxis;
 import org.jfree.chart.axis.NumberAxis;
 import org.jfree.chart.axis.NumberTickUnit;
+import org.jfree.chart.axis.TickUnit;
 import org.jfree.chart.axis.ValueAxis;
 import org.jfree.chart.labels.ItemLabelAnchor;
 import org.jfree.chart.labels.ItemLabelPosition;
@@ -41,7 +42,9 @@ import org.jfree.data.time.Second;
 import org.jfree.data.time.Year;
 import org.jfree.text.TextBlockAnchor;
 import org.jfree.ui.RectangleAnchor;
+import org.jfree.ui.RectangleInsets;
 import org.jfree.ui.TextAnchor;
+import org.jfree.util.UnitType;
 import org.pentaho.plugin.jfreereport.reportcharts.backport.FastNumberTickUnit;
 import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
 import org.pentaho.reporting.engine.classic.core.LegacyUpdateHandler;
@@ -50,6 +53,7 @@ import org.pentaho.reporting.libraries.base.util.StringUtils;
 import org.pentaho.reporting.libraries.formatting.FastDecimalFormat;
 
 import java.awt.Font;
+import java.awt.font.FontRenderContext;
 import java.math.RoundingMode;
 import java.text.DateFormatSymbols;
 import java.text.DecimalFormat;
@@ -679,6 +683,54 @@ public abstract class CategoricalChartExpression extends AbstractChartExpression
         rangeAxis.setUpperMargin( margin );
       }
     }
+    reserveRoomForLastRangeTickLabel( cpl );
+  }
+
+  /**
+   * In a horizontal chart the value axis runs along the top or bottom, and each tick label is centred on its tick. The
+   * label of a tick at the right end of the axis then reaches half its width past the plot, beyond the plot's small
+   * right inset, and the chart image cut it off ("500,0" for 500,000). This makes the plot's right inset at least
+   * half as wide as the label of the axis' right end, formatted as the axis formats its ticks. Vertical charts are
+   * left as they are.
+   */
+  protected void reserveRoomForLastRangeTickLabel( final CategoryPlot cpl ) {
+    if ( cpl.getOrientation() != PlotOrientation.HORIZONTAL || !( cpl.getRangeAxis() instanceof NumberAxis ) ) {
+      return;
+    }
+    final NumberAxis axis = (NumberAxis) cpl.getRangeAxis();
+    final RectangleInsets insets = cpl.getInsets();
+    if ( !axis.isVisible() || !axis.isTickLabelsVisible() || insets == null
+      || insets.getUnitType() != UnitType.ABSOLUTE ) {
+      return;
+    }
+    final double end = axis.isInverted() ? axis.getLowerBound() : axis.getUpperBound();
+    final String label = rangeTickLabel( axis, end );
+    if ( label == null || label.isEmpty() ) {
+      return;
+    }
+    final double width = axis.getTickLabelFont()
+      .getStringBounds( label, new FontRenderContext( null, true, true ) ).getWidth();
+    // a few points more for fonts that render wider than measured (PDF font substitution)
+    final double needed = Math.ceil( width / 2 ) + 4;
+    if ( insets.getRight() < needed ) {
+      cpl.setInsets( new RectangleInsets( UnitType.ABSOLUTE, insets.getTop(), insets.getLeft(), insets.getBottom(),
+        needed ) );
+    }
+  }
+
+  /** The label the axis would give a tick at the given value. */
+  private static String rangeTickLabel( final NumberAxis axis, final double value ) {
+    final NumberFormat override = axis.getNumberFormatOverride();
+    if ( override != null ) {
+      return override.format( value );
+    }
+    final TickUnit unit;
+    if ( axis.isAutoTickUnitSelection() && axis.getStandardTickUnits() != null ) {
+      unit = axis.getStandardTickUnits().getCeilingTickUnit( Math.abs( value ) );
+    } else {
+      unit = axis.getTickUnit();
+    }
+    return unit != null ? unit.valueToString( value ) : null;
   }
 
   protected void configureLogarithmicAxis( final CategoryPlot plot ) {
