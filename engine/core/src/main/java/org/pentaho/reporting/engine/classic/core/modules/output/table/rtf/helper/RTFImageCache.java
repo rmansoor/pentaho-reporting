@@ -96,7 +96,7 @@ public class RTFImageCache {
         try {
           final ResourceData resourceData = resourceManager.load( url );
           final byte[] data = resourceData.getResource( resourceManager );
-          final Image itextimage = Image.getInstance( data );
+          final Image itextimage = rtfImage( data );
           cachedImages.put( identity, itextimage );
           return itextimage;
         } catch ( ResourceException re ) {
@@ -140,7 +140,7 @@ public class RTFImageCache {
 
     try {
       final byte[] data = RenderUtility.encodeImage( image );
-      final Image itextimage = Image.getInstance( data );
+      final Image itextimage = rtfImage( data );
       if ( identity != null ) {
         cachedImages.put( identity, itextimage );
       }
@@ -152,4 +152,33 @@ public class RTFImageCache {
 
   }
 
+
+  private static final byte[] PNG_SIGNATURE = { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
+
+  /**
+   * An iText image the RTF writer can put in the file. OpenPDF reads a PNG into a raw image whose original type is not
+   * PNG, and OpenRTF leaves an image of an unknown type out of the document without a word: every chart and barcode
+   * (always encoded as PNG) was missing from RTF exports (CWBA-898). For PNG data the image says it is a PNG and keeps
+   * the file's bytes, which OpenRTF writes as a pngblip picture.
+   */
+  static Image rtfImage( final byte[] data ) throws BadElementException, IOException {
+    final Image itextimage = Image.getInstance( data );
+    if ( isPng( data ) && itextimage.getOriginalType() != Image.ORIGINAL_PNG ) {
+      itextimage.setOriginalType( Image.ORIGINAL_PNG );
+      itextimage.setOriginalData( data );
+    }
+    return itextimage;
+  }
+
+  static boolean isPng( final byte[] data ) {
+    if ( data == null || data.length < PNG_SIGNATURE.length ) {
+      return false;
+    }
+    for ( int i = 0; i < PNG_SIGNATURE.length; i++ ) {
+      if ( data[ i ] != PNG_SIGNATURE[ i ] ) {
+        return false;
+      }
+    }
+    return true;
+  }
 }
