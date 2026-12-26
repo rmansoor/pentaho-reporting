@@ -420,6 +420,29 @@ public final class ResultSetTableModelFactory {
     return rows.toArray( new Object[ rows.size() ][] );
   }
 
+  /**
+   * Whether a column holds money, for the default number format. Drivers such as HSQLDB report every DECIMAL or
+   * NUMERIC column with decimals as currency, so a plain DECIMAL or NUMERIC column is never taken for money (it printed
+   * 30.00 as "$30.00"). A money type keeps its currency format: SQL Server MONEY and SMALLMONEY, PostgreSQL money, and
+   * any type whose name says money.
+   */
+  static boolean isCurrency( final ResultSetMetaData rsmd, final int column ) throws SQLException {
+    if ( !rsmd.isCurrency( column ) ) {
+      return false;
+    }
+    String typeName = null;
+    try {
+      typeName = rsmd.getColumnTypeName( column );
+    } catch ( SQLException | RuntimeException e ) {
+      // a driver without type names: decide by the JDBC type alone
+    }
+    if ( typeName != null && typeName.toLowerCase( java.util.Locale.ROOT ).contains( "money" ) ) {
+      return true;
+    }
+    final int type = rsmd.getColumnType( column );
+    return type != java.sql.Types.DECIMAL && type != java.sql.Types.NUMERIC;
+  }
+
   public static AttributeMap<Object> collectData( final ResultSetMetaData rsmd,
                                                     final int column,
                                                     final String name )
@@ -430,7 +453,7 @@ public final class ResultSetTableModelFactory {
     metaData.setAttribute( MetaAttributeNames.Core.NAMESPACE,
         MetaAttributeNames.Core.NAME, name );
     try {
-      if ( rsmd.isCurrency( column + 1 ) ) {
+      if ( isCurrency( rsmd, column + 1 ) ) {
         metaData.setAttribute( MetaAttributeNames.Numeric.NAMESPACE, MetaAttributeNames.Numeric.CURRENCY, Boolean.TRUE );
       } else {
         metaData.setAttribute( MetaAttributeNames.Numeric.NAMESPACE, MetaAttributeNames.Numeric.CURRENCY, Boolean.FALSE );
@@ -524,7 +547,7 @@ public final class ResultSetTableModelFactory {
                                      final DefaultTableMetaData metaData,
                                      final int column ) {
     try {
-      if ( rsmd.isCurrency( column + 1 ) ) {
+      if ( isCurrency( rsmd, column + 1 ) ) {
         metaData.setColumnAttribute( column, MetaAttributeNames.Numeric.NAMESPACE, MetaAttributeNames.Numeric.CURRENCY,
             Boolean.TRUE );
       } else {
