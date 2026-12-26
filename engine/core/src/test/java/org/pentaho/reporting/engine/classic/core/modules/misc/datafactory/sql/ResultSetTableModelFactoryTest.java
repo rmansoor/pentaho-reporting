@@ -731,6 +731,28 @@ public class ResultSetTableModelFactoryTest {
       org.pentaho.reporting.engine.classic.core.MetaAttributeNames.Numeric.CURRENCY ), is( (Object) Boolean.FALSE ) );
   }
 
+  /** With HSQLDB itself: DECIMAL columns get their scale's plain format, not money; whole numbers are unchanged. */
+  @Test
+  public void hsqldbDecimalsPrintWithoutACurrencySymbol() throws Exception {
+    ClassicEngineBoot.getInstance().start();
+    try ( java.sql.Connection c = java.sql.DriverManager.getConnection( "jdbc:hsqldb:mem:cwba1050", "sa", "" );
+          Statement st = c.createStatement() ) {
+      st.execute( "CREATE TABLE N (ID INTEGER, LOW DECIMAL(10,2), RATE DECIMAL(10,4))" );
+      st.execute( "INSERT INTO N VALUES (25722, 30.00, 3.5)" );
+      try ( ResultSet rs = st.executeQuery( "SELECT ID, LOW, RATE FROM N" ) ) {
+        MetaTableModel t = (MetaTableModel) ResultSetTableModelFactory.getInstance().createTableModel( rs, true, true );
+        org.pentaho.reporting.engine.classic.core.wizard.DefaultDataAttributeContext ctx =
+          new org.pentaho.reporting.engine.classic.core.wizard.DefaultDataAttributeContext();
+        assertThat( org.pentaho.reporting.engine.classic.core.wizard.AutoGeneratorUtility
+          .computeFormatString( t.getColumnAttributes( 0 ), ctx ), is( "#,##0" ) );
+        assertThat( org.pentaho.reporting.engine.classic.core.wizard.AutoGeneratorUtility
+          .computeFormatString( t.getColumnAttributes( 1 ), ctx ), is( "#,##0.00" ) );
+        assertThat( org.pentaho.reporting.engine.classic.core.wizard.AutoGeneratorUtility
+          .computeFormatString( t.getColumnAttributes( 2 ), ctx ), is( "#,##0.0000" ) );
+      }
+    }
+  }
+
   private static boolean currency( int type, String name, boolean driverSays ) throws SQLException {
     ResultSetMetaData rsmd = mock( ResultSetMetaData.class );
     doReturn( driverSays ).when( rsmd ).isCurrency( 1 );
