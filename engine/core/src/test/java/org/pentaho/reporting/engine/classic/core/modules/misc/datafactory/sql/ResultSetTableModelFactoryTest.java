@@ -690,4 +690,52 @@ public class ResultSetTableModelFactoryTest {
     doReturn( 0 ).when( rsmd ).getScale( 1 );
     return rsmd;
   }
+
+  /** CWBA-1050: HSQLDB says every DECIMAL with decimals is currency; only real money types keep the money format. */
+  @Test
+  public void plainDecimalIsNotMoneyButMoneyTypesAre() throws Exception {
+    assertThat( currency( Types.DECIMAL, "DECIMAL", true ), is( false ) );
+    assertThat( currency( Types.NUMERIC, "NUMERIC", true ), is( false ) );
+    // SQL Server reports MONEY and SMALLMONEY as DECIMAL by JDBC type
+    assertThat( currency( Types.DECIMAL, "money", true ), is( true ) );
+    assertThat( currency( Types.DECIMAL, "smallmoney", true ), is( true ) );
+    // PostgreSQL money
+    assertThat( currency( Types.DOUBLE, "money", true ), is( true ) );
+    // another type a driver calls currency keeps it
+    assertThat( currency( Types.DOUBLE, "CURRENCY", true ), is( true ) );
+    // never money when the driver doesn't say so
+    assertThat( currency( Types.DECIMAL, "money", false ), is( false ) );
+    assertThat( currency( Types.INTEGER, "INTEGER", false ), is( false ) );
+  }
+
+  /** A driver that can't name its types is decided by the JDBC type alone. */
+  @Test
+  public void withoutTypeNamesTheJdbcTypeDecides() throws Exception {
+    ResultSetMetaData rsmd = mock( ResultSetMetaData.class );
+    doReturn( true ).when( rsmd ).isCurrency( 1 );
+    doReturn( Types.DECIMAL ).when( rsmd ).getColumnType( 1 );
+    doThrow( new SQLException( "unsupported" ) ).when( rsmd ).getColumnTypeName( 1 );
+    assertThat( ResultSetTableModelFactory.isCurrency( rsmd, 1 ), is( false ) );
+  }
+
+  /** The column's metadata, as reports read it. */
+  @Test
+  public void collectedMetadataSaysPlainDecimalIsNotCurrency() throws Exception {
+    ResultSetMetaData rsmd = mock( ResultSetMetaData.class );
+    doReturn( true ).when( rsmd ).isCurrency( 1 );
+    doReturn( Types.DECIMAL ).when( rsmd ).getColumnType( 1 );
+    doReturn( "DECIMAL" ).when( rsmd ).getColumnTypeName( 1 );
+    doReturn( "java.math.BigDecimal" ).when( rsmd ).getColumnClassName( 1 );
+    AttributeMap<Object> m = ResultSetTableModelFactory.collectData( rsmd, 0, "REF_LOW" );
+    assertThat( m.getAttribute( org.pentaho.reporting.engine.classic.core.MetaAttributeNames.Numeric.NAMESPACE,
+      org.pentaho.reporting.engine.classic.core.MetaAttributeNames.Numeric.CURRENCY ), is( (Object) Boolean.FALSE ) );
+  }
+
+  private static boolean currency( int type, String name, boolean driverSays ) throws SQLException {
+    ResultSetMetaData rsmd = mock( ResultSetMetaData.class );
+    doReturn( driverSays ).when( rsmd ).isCurrency( 1 );
+    doReturn( type ).when( rsmd ).getColumnType( 1 );
+    doReturn( name ).when( rsmd ).getColumnTypeName( 1 );
+    return ResultSetTableModelFactory.isCurrency( rsmd, 1 );
+  }
 }
