@@ -261,6 +261,9 @@ public class AutoGeneratorUtility {
     return elementType;
   }
 
+  /** CWBA-1057: the default format of an unformatted floating-point (DOUBLE, FLOAT, REAL) column: up to two decimals. */
+  public static final String FLOATING_POINT_FORMAT = "#,##0.##";
+
   public static String computeFormatString( final DataAttributes attributes, final DataAttributeContext context ) {
     if ( attributes == null ) {
       throw new NullPointerException();
@@ -317,6 +320,12 @@ public class AutoGeneratorUtility {
           final DecimalFormat decimalFormat = (DecimalFormat) format;
           return decimalFormat.toPattern();
         }
+      }
+
+      if ( Double.class.isAssignableFrom( type ) || Float.class.isAssignableFrom( type ) ) {
+        // CWBA-1057: a floating-point column's scale says nothing about its values (HSQLDB, PostgreSQL and SQL Server
+        // report 0 for DOUBLE), so it gets up to two decimals, as screens show it, instead of being rounded.
+        return FLOATING_POINT_FORMAT;
       }
 
       final DecimalFormat format = new DecimalFormat();

@@ -52,6 +52,37 @@ public class ResultSetTableModelFactoryTest {
     factory = ResultSetTableModelFactory.getInstance();
   }
 
+  /**
+   * CWBA-1057: with HSQLDB itself, a floating-point column (which reports scale 0) gets up to two decimals instead of
+   * being rounded to a whole number; integers and DECIMAL columns with a scale keep their formats.
+   */
+  @Test
+  public void floatingPointColumnsGetUpToTwoDecimals() throws Exception {
+    try ( java.sql.Connection c = java.sql.DriverManager.getConnection( "jdbc:hsqldb:mem:cwba1057", "sa", "" );
+          Statement st = c.createStatement() ) {
+      st.execute( "CREATE TABLE F (D DOUBLE, R REAL, FL FLOAT, I INTEGER, B BIGINT, DEC DECIMAL(10,2), DEC0 DECIMAL(12,0))" );
+      st.execute( "INSERT INTO F VALUES (1234.5, 0.25, 2.125, 25722, 1234567, 30.00, 4500)" );
+      try ( ResultSet rs = st.executeQuery( "SELECT D, R, FL, I, B, DEC, DEC0 FROM F" ) ) {
+        MetaTableModel t = (MetaTableModel) factory.createTableModel( rs, true, true );
+        org.pentaho.reporting.engine.classic.core.wizard.DefaultDataAttributeContext ctx =
+          new org.pentaho.reporting.engine.classic.core.wizard.DefaultDataAttributeContext();
+        String[] formats = new String[ t.getColumnCount() ];
+        for ( int i = 0; i < formats.length; i++ ) {
+          formats[ i ] = org.pentaho.reporting.engine.classic.core.wizard.AutoGeneratorUtility
+            .computeFormatString( t.getColumnAttributes( i ), ctx );
+        }
+        assertThat( formats[ 0 ], is( "#,##0.##" ) );
+        assertThat( formats[ 1 ], is( "#,##0.##" ) );
+        assertThat( formats[ 2 ], is( "#,##0.##" ) );
+        assertThat( formats[ 3 ], is( "#,##0" ) );
+        assertThat( formats[ 4 ], is( "#,##0" ) );
+        assertThat( formats[ 6 ], is( "#,##0" ) );
+        assertThat( new java.text.DecimalFormat( formats[ 0 ] ).format( 1234.5 ), is( "1,234.5" ) );
+        assertThat( new java.text.DecimalFormat( formats[ 1 ] ).format( 0.25 ), is( "0.25" ) );
+      }
+    }
+  }
+
   // =====================================================================
   // Helper: creates a mock ResultSet with given column config and rows.
   // =====================================================================
