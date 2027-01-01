@@ -91,6 +91,13 @@
     <description>The author string of the document.</description>
     <text/>
   </key>
+  <key name="org.pentaho.reporting.engine.classic.core.modules.output.pageable.pdf.Creator" global="false"
+       hidden="false">
+    <description>The creator string of the document (CWBA-1493), for example the server's brand name. When not set, it
+      is the engine's name and version.
+    </description>
+    <text/>
+  </key>
   <key name="org.pentaho.reporting.engine.classic.core.modules.output.pageable.pdf.DeviceResolution" global="false"
        hidden="false">
     <description>Adjusts the resultion of the images embedded in the PDF. By default we use 150 DPI, which is slightly
