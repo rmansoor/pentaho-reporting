@@ -166,7 +166,10 @@ public class PdfDocumentWriter {
       document.addSubject( subject );
     }
 
-    document.addCreator( PdfDocumentWriter.CREATOR );
+    // CWBA-1493: a report (or the server running it) may name the creator, e.g. its brand; else the engine
+    final String creator =
+        config.getConfigProperty( "org.pentaho.reporting.engine.classic.core.modules.output.pageable.pdf.Creator" );
+    document.addCreator( creator == null || creator.trim().isEmpty() ? PdfDocumentWriter.CREATOR : creator.trim() );
     document.addCreationDate();
 
     // getDocument().open();
